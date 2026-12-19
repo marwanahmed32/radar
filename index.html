@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>رادار الإنسان</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16191c;--panel:#20252a;--line:#343b42;--ink:#f2f4f5;--mute:#9aa4ad;--red:#e8251a;--ok:#d5dbe0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Cairo,system-ui,sans-serif;overflow-x:clip}
+h1{font-size:clamp(26px,5vw,40px);line-height:1.05;margin:0}
+button,input,label.btn{font:inherit;font-size:16px}
+button,label.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.main{background:var(--red);border-color:var(--red);color:#fff;font-weight:800}
+button:focus-visible,input:focus-visible,label.btn:focus-within{outline:3px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:16px clamp(16px,3vw,32px);display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+.ctl{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header>
+  <div>
+    <h1>رادار الإنسان</h1>
+    <p>وجّه الكاميرا على الشخص وهو ماشي أو بيجري، والسرعة هتظهر لحظة بلحظة.</p>
+  </div>
+  <div class="ctl">
+    <button class="main" id="bCam">▶ شغّل الكاميرا</button>
+    <button id="bFlip">⇄ قلب الكاميرا</button>
+    <label class="btn">⬆ ارفع فيديو<input id="fVid" type="file" accept="video/*" hidden></label>
+    <button id="bStop">■ إيقاف</button>
+  </div>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;padding:16px clamp(16px,3vw,32px);max-width:1400px;margin:auto}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;border:1px solid var(--line)}
+.stage canvas{width:100%;height:100%;display:block;object-fit:contain}
+.stage video{display:none}
+#msg{position:absolute;inset:auto 0 0 0;padding:10px 14px;background:rgba(0,0,0,.65);font-size:14px}
+.side{display:grid;gap:16px;align-content:start}
+.read{background:var(--ok);color:#111;border-radius:14px;padding:18px 20px}
+.read small{font-size:14px;font-weight:600}
+.big{font-size:clamp(64px,11vw,112px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.big span{font-size:24px;margin-inline-start:8px}
+.bar{height:12px;background:#aab3bb;border-radius:6px;overflow:hidden;margin:12px 0 6px;direction:ltr}
+.bar i{display:block;height:100%;width:0;background:var(--red);transition:width .15s}
+.scale{display:flex;justify-content:space-between;font-size:13px;direction:ltr}
+#gait{font-size:22px;font-weight:800;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums;direction:ltr;text-align:right}
+.stat small{color:var(--mute);font-size:13px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.box h2{font-size:17px;margin:0 0 8px}
+#radar{width:100%;aspect-ratio:1.4;display:block}
+</style>
+<main>
+  <section>
+    <div class="stage">
+      <canvas id="cv" width="1280" height="720"></canvas>
+      <video id="vid" playsinline muted></video>
+      <div id="msg">اضغط «شغّل الكاميرا» أو ارفع فيديو.</div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="read">
+      <small>السرعة الحالية</small>
+      <div class="big"><output id="kmh">0.0</output><span>km/h</span></div>
+      <div class="bar"><i id="barI"></i></div>
+      <div class="scale"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span></div>
+      <div id="gait">مفيش حد قدّام الكاميرا</div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><small>متر/ثانية</small><b id="ms">0.00</b></div>
+      <div class="stat"><small>أعلى سرعة km/h</small><b id="mx">0.0</b></div>
+      <div class="stat"><small>البُعد عن الكاميرا</small><b id="dist">–</b></div>
+    </div>
+
+    <div class="box">
+      <h2>مسار الشخص (منظور من فوق)</h2>
+      <canvas id="radar" width="420" height="300"></canvas>
+    </div>
+  </aside>
+</main>
+
+<style>
+.cal{max-width:1400px;margin:0 auto 32px;padding:0 clamp(16px,3vw,32px)}
+.cal .box{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;align-items:end}
+.cal label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.cal input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;direction:ltr}
+.cal p{grid-column:1/-1;margin:0;font-size:14px;color:var(--mute)}
+</style>
+<section class="cal">
+  <div class="box">
+    <label>طول الشخص (سم)<input id="hCm" type="number" min="80" max="230" value="170"></label>
+    <label>زاوية رؤية الكاميرا الأفقية (درجة)<input id="fov" type="number" min="30" max="120" value="65"></label>
+    <button id="bReset">↺ تصفير أعلى سرعة</button>
+    <p>البرنامج بيستخدم طول الشخص كمسطرة: كل ما تدخّل طوله الحقيقي بدقة، كل ما السرعة تطلع أدق. أدق نتيجة لما الجسم كله باين في الصورة (من الراس للرجل) والكاميرا ثابتة. زاوية الرؤية لأغلب كاميرات الموبايل واللابتوب بين 60 و70 درجة.</p>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.17.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const vid=$('vid'),cv=$('cv'),g=cv.getContext('2d'),rc=$('radar'),rg=rc.getContext('2d');
+let model=null,stream=null,live=false,facing='environment',running=false,busy=false;
+let hist=[],sv=null,maxV=0,trail=[],box=null,lastZ=null,lastT=null,lastSeen=0;
+
+const say=t=>$('msg').textContent=t;
+
+async function loadModel(){
+  if(model) return model;
+  say('بيحمّل نموذج اكتشاف الأشخاص… (أول مرة بس، محتاج إنترنت)');
+  model=await cocoSsd.load({base:'lite_mobilenet_v2'});
+  return model;
+}
+
+function stop(){
+  running=false;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  vid.pause();
+}
+
+function resetTrack(){hist=[];sv=null;trail=[];box=null;lastZ=null;lastT=null}
+
+async function startCam(){
+  stop();
+  if(!navigator.mediaDevices?.getUserMedia){say('المتصفح ده مش بيدعم الكاميرا. افتح الملف في Chrome أو ارفع فيديو.');return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280},height:{ideal:720}},audio:false});
+  }catch(e){say('مقدرتش أفتح الكاميرا ('+e.name+'). اسمح للمتصفح باستخدام الكاميرا، أو ارفع فيديو بدل كده.');return}
+  vid.removeAttribute('src');vid.srcObject=stream;live=true;
+  await vid.play();
+  try{await loadModel()}catch(e){say('فشل تحميل النموذج. اتأكد إنك متصل بالإنترنت.');return}
+  resetTrack();go();
+}
+
+async function startFile(f){
+  stop();vid.srcObject=null;vid.src=URL.createObjectURL(f);live=false;vid.loop=false;
+  try{await loadModel()}catch(e){say('فشل تحميل النموذج. اتأكد إنك متصل بالإنترنت.');return}
+  resetTrack();
+  await vid.play();go();
+}
+
+function go(){running=true;say('بيدوّر على شخص…');requestAnimationFrame(tick)}
+
+async function tick(){
+  if(!running) return;
+  if(!busy&&vid.readyState>=2&&!vid.paused&&!vid.ended){
+    busy=true;
+    const t=live?performance.now()/1000:vid.currentTime;
+    try{const preds=await model.detect(vid);track(preds,t)}catch(e){}
+    busy=false;
+    draw();
+  }
+  if(vid.ended){say('الفيديو خلص. أعلى سرعة: '+(maxV*3.6).toFixed(1)+' km/h')}
+  requestAnimationFrame(tick);
+}
+
+function track(preds,t){
+  const W=vid.videoWidth,H=vid.videoHeight;
+  if(lastT!==null&&t<lastT) resetTrack();
+  lastT=t;
+  const p=preds.filter(p=>p.class==='person'&&p.score>.5)
+    .sort((a,b)=>b.bbox[2]*b.bbox[3]-a.bbox[2]*a.bbox[3])[0];
+  if(!p){box=null;if(t-lastSeen>.7){hist=[];sv=null;show(null)}return}
+  lastSeen=t;
+  const [x,y,w,h]=p.bbox;box=p.bbox;
+  const heightM=(+$('hCm').value||170)/100;
+  const fov=(+$('fov').value||65)*Math.PI/180;
+  const f=(W/2)/Math.tan(fov/2);
+  const cut=y<3||y+h>H-3;
+  let Z=f*heightM/h;
+  if(cut&&lastZ!==null) Z=lastZ; else if(!cut) lastZ=Z;
+  const X=((x+w/2)-W/2)*Z/f;
+  hist.push({t,X,Z});
+  while(hist.length&&t-hist[0].t>.6) hist.shift();
+  trail.push({X,Z});if(trail.length>80) trail.shift();
+
+  let v=null;
+  if(hist.length>=4&&t-hist[0].t>=.25){
+    const n=hist.length,mt=hist.reduce((s,a)=>s+a.t,0)/n;
+    let sxx=0,sx=0,sz=0;
+    const mX=hist.reduce((s,a)=>s+a.X,0)/n,mZ=hist.reduce((s,a)=>s+a.Z,0)/n;
+    for(const a of hist){const d=a.t-mt;sxx+=d*d;sx+=d*(a.X-mX);sz+=d*(a.Z-mZ)}
+    if(sxx>0){v=Math.hypot(sx/sxx,sz/sxx)}
+  }
+  if(v!==null&&v<15){
+    sv=sv===null?v:sv+.3*(v-sv);
+    if(sv>maxV&&hist.length>=6) maxV=sv;
+  }
+  show({Z,cut});
+}
+
+function gait(ms){
+  if(ms<.3) return 'واقف';
+  if(ms<2) return 'ماشي';
+  if(ms<3.5) return 'ماشي بسرعة / هرولة';
+  if(ms<6) return 'بيجري';
+  return 'بيجري بأقصى سرعة!';
+}
+
+function show(s){
+  if(!s){$('kmh').value='0.0';$('ms').textContent='0.00';$('barI').style.width='0';$('gait').textContent='مفيش حد قدّام الكاميرا';$('dist').textContent='–';say('مفيش شخص باين. خلّي الجسم كله في الصورة.');return}
+  const ms=sv===null?0:(sv<.15?0:sv),kmh=ms*3.6;
+  $('kmh').value=kmh.toFixed(1);
+  $('ms').textContent=ms.toFixed(2);
+  $('mx').textContent=(maxV*3.6).toFixed(1);
+  $('barI').style.width=Math.min(100,kmh/40*100)+'%';
+  $('gait').textContent=sv===null?'بيقيس…':gait(ms);
+  $('dist').textContent=s.Z.toFixed(1)+' m';
+  say(s.cut?'⚠ جزء من الجسم برّه الصورة — القياس أقل دقة. ابعد شوية عن الكاميرا.':'✓ الشخص متتبَّع');
+}
+
+function draw(){
+  const W=vid.videoWidth,H=vid.videoHeight;
+  if(!W) return;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;document.querySelector('.stage').style.aspectRatio=W+'/'+H}
+  const mir=live&&facing==='user';
+  g.save();
+  if(mir){g.translate(W,0);g.scale(-1,1)}
+  g.drawImage(vid,0,0,W,H);
+  if(box){
+    const [x,y,w,h]=box;
+    g.lineWidth=Math.max(3,W/300);g.strokeStyle='#e8251a';g.strokeRect(x,y,w,h);
+  }
+  g.restore();
+  if(box){
+    let [x,y,w]=box;if(mir) x=W-x-w;
+    const label=$('kmh').value+' km/h';
+    g.font='bold '+Math.round(W/28)+'px Cairo, sans-serif';
+    const tw=g.measureText(label).width,ph=W/22;
+    g.fillStyle='#e8251a';g.fillRect(x,Math.max(0,y-ph),tw+20,ph);
+    g.fillStyle='#fff';g.textBaseline='middle';g.fillText(label,x+10,Math.max(ph/2,y-ph/2));
+  }
+  drawRadar(mir);
+}
+
+function drawRadar(mir){
+  const r=rc.getBoundingClientRect();
+  if(rc.width!==Math.round(r.width)){rc.width=Math.round(r.width);rc.height=Math.round(r.width/1.4)}
+  const W=rc.width,H=rc.height,cx=W/2,cy=H-14,maxZ=12,s=(H-30)/maxZ;
+  rg.clearRect(0,0,W,H);
+  rg.strokeStyle='#343b42';rg.fillStyle='#9aa4ad';rg.font='12px Cairo, sans-serif';rg.lineWidth=1;
+  for(let m=2;m<=maxZ;m+=2){rg.beginPath();rg.arc(cx,cy,m*s,Math.PI,2*Math.PI);rg.stroke();rg.fillText(m+'m',cx+m*s*.71+4,cy-m*s*.71)}
+  const fov=(+$('fov').value||65)*Math.PI/360;
+  rg.strokeStyle='#5b646d';rg.beginPath();rg.moveTo(cx,cy);rg.lineTo(cx-Math.sin(fov)*maxZ*s,cy-Math.cos(fov)*maxZ*s);rg.moveTo(cx,cy);rg.lineTo(cx+Math.sin(fov)*maxZ*s,cy-Math.cos(fov)*maxZ*s);rg.stroke();
+  rg.fillStyle='#f2f4f5';rg.fillRect(cx-6,cy-4,12,8);
+  const pt=a=>[cx+(mir?-a.X:a.X)*s,cy-a.Z*s];
+  if(trail.length>1){
+    rg.strokeStyle='rgba(232,37,26,.6)';rg.lineWidth=2;rg.beginPath();
+    trail.forEach((a,i)=>{const [x,y]=pt(a);i?rg.lineTo(x,y):rg.moveTo(x,y)});rg.stroke();
+  }
+  if(box&&trail.length){const [x,y]=pt(trail[trail.length-1]);rg.fillStyle='#e8251a';rg.beginPath();rg.arc(x,y,7,0,7);rg.fill()}
+}
+
+$('bCam').onclick=startCam;
+$('bFlip').onclick=()=>{facing=facing==='user'?'environment':'user';if(live) startCam()};
+$('bStop').onclick=()=>{stop();say('متوقف.')};
+$('bReset').onclick=()=>{maxV=0;$('mx').textContent='0.0'};
+$('fVid').onchange=e=>{const f=e.target.files[0];if(f) startFile(f)};
+new ResizeObserver(()=>drawRadar(live&&facing==='user')).observe(rc);
+drawRadar(false);
+}
+</script>
+</body>
+</html>
